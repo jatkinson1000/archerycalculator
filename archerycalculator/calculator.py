@@ -13,6 +13,21 @@ from archerycalculator import hc_form, utils
 from archerycalculator.db import query_db, sql_to_dol, generate_enum_mapping
 
 bp = Blueprint("calculator", __name__, url_prefix="/")
+AGB_MAX_HANDICAP = 150
+
+
+def _handicap_warning(scheme, results):
+    """Flag results outside the current Archery GB tables without clipping them."""
+    if scheme == "AGB" and any(
+        not 0 <= results[key] <= AGB_MAX_HANDICAP
+        for key in ("handicap", "decimal_handicap")
+        if key in results
+    ):
+        return (
+            "Note: This score gives a result outside the Archery GB "
+            f"handicap range of 0 to {AGB_MAX_HANDICAP}."
+        )
+    return None
 
 
 # Single home page (for now)
@@ -56,7 +71,6 @@ def calculator():
     error = None
     warning_bowstyle = None
     warning_handicap_round = None
-    warning_handicap_system = None
     if request.method == "POST" and form.validate():
         # Get essential form results
         bowstyle = request.form["bowstyle"]
@@ -225,7 +239,7 @@ def calculator():
                     sig_r_70=2.0 * 100.0 * sig_r_70,
                     warning_bowstyle=warning_bowstyle,
                     warning_handicap_round=warning_handicap_round,
-                    warning_handicap_system=warning_handicap_system,
+                    warning_handicap_system=_handicap_warning(scheme, results),
                 )
 
     # If errors reload page with error reports
@@ -430,7 +444,6 @@ def old_calculator():
     error = None
     warning_bowstyle = None
     warning_handicap_round = None
-    warning_handicap_system = None
     if request.method == "POST" and form.validate():
         # Get essential form results
         bowstyle = request.form["bowstyle"]
@@ -596,7 +609,7 @@ def old_calculator():
                     sig_r_70=2.0 * 100.0 * sig_r_70,
                     warning_bowstyle=warning_bowstyle,
                     warning_handicap_round=warning_handicap_round,
-                    warning_handicap_system=warning_handicap_system,
+                    warning_handicap_system=_handicap_warning(scheme, results),
                 )
 
     # If errors reload page with error reports
