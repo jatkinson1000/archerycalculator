@@ -122,26 +122,33 @@ def roundcomparison():
         request.form,
     )
 
-    roundnames = sql_to_dol(query_db("SELECT code_name,round_name FROM rounds"))
-    roundnames = utils.indoor_display_filter(
-        dict(zip(roundnames["code_name"], roundnames["round_name"]))
-    )
+    rounds_by_code = {
+        row["code_name"]: row["round_name"]
+        for row in query_db("SELECT code_name,round_name FROM rounds")
+    }
+    roundnames = utils.indoor_display_filter(rounds_by_code)
 
     form.roundname.choices = ["", *roundnames]
 
     error = None
+    results = None
 
     # Process returned results
     if request.method == "POST" and form.validate():
         # Get essential form results
-        score = request.form["score"]
-        roundname = request.form["roundname"]
+        score = form.score.data
+        roundname = form.roundname.data
+        handicap = form.handicap.data
 
         # Get dict of round groups we will compare to
         use_rounds = get_rounds_dict(request.form)
 
-        if len(use_rounds) == 0:
-            error = "Please select one of more groups of rounds to compare to."
+        if handicap is None and (score is None or not roundname):
+            error = "Enter both a score and a round, or enter a handicap."
+        elif handicap is not None and (score is not None or roundname):
+            error = "Clear the score and round to compare by handicap."
+        elif not use_rounds:
+            error = "Please select one or more groups of rounds to compare to."
         else:
             all_rounds_objs = load_rounds.read_json_to_round_dict(
                 [
@@ -158,19 +165,11 @@ def roundcomparison():
                     "Miscellaneous.json",
                 ]
             )
-            # Get the appropriate round from the database
-            round_db_info = query_db(
-                "SELECT * FROM rounds WHERE round_name IS (?)",
-                [roundname],
-                one=True,
-            )
-            if round_db_info is None:
-                error = (
-                    f"Invalid round name '{roundname}'. "
-                    "Please start typing and select from dropdown."
+            if handicap is None:
+                # The selected name has already passed SelectField validation.
+                round_codename = next(
+                    code for code, name in rounds_by_code.items() if name == roundname
                 )
-            else:
-                round_codename = round_db_info["code_name"]
 
                 # Check if we need compound scoring
                 if request.form.getlist("compound"):
@@ -179,41 +178,28 @@ def roundcomparison():
 
                 # Check score against maximum score and return error if inappropriate
                 max_score = round_obj.max_score()
-                if int(score) <= 0:
+                if score <= 0:
                     error = "A score of 0 or less is not valid."
-                elif int(score) > max_score:
+                elif score > max_score:
                     error = (
                         f"{score} is larger than the maximum possible "
                         f"score of {int(max_score)} for a {roundname}."
                     )
-
-                hc_scheme = hc.handicap_scheme(HC_SCHEME)
-
-                if error is None:
-                    # Calculate the handicap
-                    hc_from_score = hc_scheme.handicap_from_score(
+                else:
+                    handicap = hc.handicap_scheme(HC_SCHEME).handicap_from_score(
                         float(score),
                         round_obj,
                         int_prec=False,
                     )
 
-                    results = get_results_dict(
-                        use_rounds, hc_from_score, all_rounds_objs
-                    )
-                    # Return the results
-                    return render_template(
-                        "roundscomparison.html",
-                        form=form,
-                        rounds=roundnames,
-                        results=results,
-                    )
+            if error is None:
+                results = get_results_dict(use_rounds, handicap, all_rounds_objs)
 
-    # If first visit load the default form with no inputs
     return render_template(
         "roundscomparison.html",
         form=form,
         rounds=roundnames,
-        results=None,
+        results=results,
         error=error,
     )
 
