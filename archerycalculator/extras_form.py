@@ -33,7 +33,7 @@ class GroupForm(Form):
 
 class RoundComparisonForm(Form):
     """
-    Class for classification by event table form.
+    Compare rounds using either a score on a known round or a handicap.
 
     Attributes
     ----------
@@ -41,6 +41,8 @@ class RoundComparisonForm(Form):
         round to compare to
     score : IntegerField
         score to compare to
+    handicap : IntegerField
+        handicap to use instead of a score and round
     compound : BooleanField
         perform analysis for compound bow?
     outdoor : BooleanField
@@ -57,8 +59,11 @@ class RoundComparisonForm(Form):
         use unofficial rounds?
     """
 
-    roundname = SelectField("Round", [validators.InputRequired("Please provide.")])
-    score = IntegerField("Score", [validators.InputRequired("Please provide.")])
+    roundname = SelectField("Round", [validators.Optional()])
+    score = IntegerField("Score", [validators.Optional()])
+    handicap = IntegerField(
+        "Handicap", [validators.Optional(), validators.NumberRange(min=0, max=150)]
+    )
     compound = BooleanField(label="Compound bow", false_values=(False, ""))
 
     outdoor = BooleanField(label="Target outdoor", false_values=(False, ""))
